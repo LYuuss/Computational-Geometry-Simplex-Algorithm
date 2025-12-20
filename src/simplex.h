@@ -6,8 +6,9 @@
 
 
 typedef struct simplexTableau{
-    int row;
-    int col;
+    int rows;
+    int cols;
+    int artificial_var;
     double** tableau;
 }simplexTableau;
 
@@ -25,6 +26,9 @@ sol* simplex();
 
 // determines the column of the pivot
 int choseCol(simplexTableau *);
+
+// checks the column index of the basic vector related to the row
+int getBasicVarIndex(simplexTableau*, int);
 
 // after determining the column, determines the row 
 int choseRow(simplexTableau *, int);

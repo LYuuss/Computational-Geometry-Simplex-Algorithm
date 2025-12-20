@@ -1,5 +1,6 @@
 #include "simplex.h"
 #include <float.h>
+#include <math.h>
 
 
 simplexTableau* phaseI(File* f){
@@ -17,8 +18,8 @@ simplexTableau* phaseI(File* f){
 sol* simplex(simplexTableau* st){
     sol* s = malloc(sizeof(sol));
     s->exists = false;
-    int lastRow = st->row -1;
-    int lastCol = st->col -1;
+    int lastRow = st->rows -1;
+    int lastCol = st->cols -1;
     while(true){
         int c = choseCol(st);
         if( c < 0) {
@@ -52,10 +53,10 @@ sol* simplex(simplexTableau* st){
 */
 int choseCol(simplexTableau* st){
     double min = O;
-    int last = row -1;
+    int last = st->rows -1;
     int col = -1;
 
-    for(int j = 0; j < col-1; ++j ){
+    for(int j = 0; j < st->cols - 1; ++j ){
         value = *((st->tableau + last) + j);
         if(value < min){
             col = j;
@@ -63,6 +64,28 @@ int choseCol(simplexTableau* st){
     }
 
     return col;
+}
+
+
+
+/*
+    checks the column index of the basic vector related to the row 
+*/ 
+int getBasicVarIndex(simplexTableau* st, int r) {
+    for (int j = 0; j < st->cols - 1; j++) {
+        if( st-> *((tableau + r) + j) >= 0.99999 && st-> *((tableau + r) + j) <= 1.00001 ) {
+            
+            bool isBasic = true;
+            for(int k = 0; k < st->rows; k++) {
+                if( k != r && st-> *((tableau + k) + j) > 0.00001 || *((st->tableau + k) + j) < -0.00001 )  {
+                    isBasic = false;
+                    break;
+                }
+            }
+            if (isBasic) return j;
+        }
+    }
+    return -1; // should never happen
 }
 
 /**
@@ -73,21 +96,29 @@ int choseCol(simplexTableau* st){
 */
 int choseRow(simplexTableau* st, int c){
     int cost = DBL_MAX;
-    int last = col -1; // right-side of the tableau
-    int row = -2;
+    int last = st->cols -1; // excluding right-side of the tableau
+    int r = -2;
 
-    for(int i = 0; i < row-1; ++i){     
-        if( st-> *((tableau + i) + c) > 0){
+    double epsilon = 1e-9;
+
+    for(int i = 0; i < st->rows - 1; ++i){     
+        if( st-> *((tableau + i) + c) > epsilon){
+
             double l = st-> *((tableau + i) + last)/st-> *((tableau + i) + c);
-            if( cost > l){
+
+            if( cost - epsilon > l){
                 cost = l;
-                row = i;
+                r = i;
+            }
+            else if ( fabs(cost, l) < epsilon){
+                int index_best = getBasicVarIndex(st, r);
+                int index_current = getBasicVarIndex(st, i);
+                r = (index_best > index_current) ? i : r;
             }
 
         } 
     }
-
-    return row;
+    return r;
 }
 
 void pivot(simplexTableau* st, int row, int col) {
@@ -109,6 +140,9 @@ void pivot(simplexTableau* st, int row, int col) {
     }
 }
 
+/*
+    Put in a vector the solution given by the tableau 
+*/
 void extractSolution(simplexTableau* st, double* solu){
     
 }
