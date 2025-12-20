@@ -26,7 +26,7 @@ sol* simplex(simplexTableau* st){
             if( st->*( (tableau + lastRow) + lastCol ) == 0 ) {
                 printf("At least a solution exists\n");
                 s->exists = true;
-                extractSolution(st, s->solu):
+                s->solu = extractSolution(st):
             }
             else {
                 printf("No solutions\n");
@@ -43,6 +43,8 @@ sol* simplex(simplexTableau* st){
         pivot(st, r, c); 
 
     }
+
+    return s;
 
 }
 
@@ -99,7 +101,7 @@ int choseRow(simplexTableau* st, int c){
     int last = st->cols -1; // excluding right-side of the tableau
     int r = -2;
 
-    double epsilon = 1e-9;
+    double epsilon = 1e-6;
 
     for(int i = 0; i < st->rows - 1; ++i){     
         if( st-> *((tableau + i) + c) > epsilon){
@@ -143,7 +145,37 @@ void pivot(simplexTableau* st, int row, int col) {
 /*
     Put in a vector the solution given by the tableau 
 */
-void extractSolution(simplexTableau* st, double* solu){
-    
+double* extractSolution(simplexTableau* st){
+    int num_vars = st->cols - st->artificial_vars - 1; 
+    int last_col = st->cols - 1;
+    double* solu = malloc(sizeof(double) * num_vars);
+    double epsilon = 1e-6;
+
+    for (int j = 0; j < num_vars; ++j){
+        bool is_basic = false;
+        int one_index = -1;
+        for (int i = 0; i < st->rows - 1; ++i) {
+            double val = *((st->tableau + i) + j);
+
+            if (fabs(val - 1.0) < epsilon) {
+                if (one_index != -1) {
+                    is_basic = false;
+                    break;
+                }
+                one_index = i;
+            } 
+            else if (fabs(val) > epsilon) {
+                is_basic = false;
+                break;
+            }
+        }
+
+        if (is_basic && one_index != -1) {
+
+            *(solution + j) = *((st->tableau + one_index) + last_col);
+        } else {
+            *(solution + j) = 0.0;
+        }
+    }
 }
 

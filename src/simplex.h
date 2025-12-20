@@ -8,7 +8,7 @@
 typedef struct simplexTableau{
     int rows;
     int cols;
-    int artificial_var;
+    int artificial_vars;
     double** tableau;
 }simplexTableau;
 
