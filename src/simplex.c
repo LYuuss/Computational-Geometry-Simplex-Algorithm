@@ -6,8 +6,8 @@
 simplexTableau* phaseI(File* f){
 
     //read all line of f where one line should be equal to a point "(4,5,7)\n(3,2,2)"
-    //add artificial variables
-    //a row for the objective function
+    //add artificial variables for each line
+    //eventually a row for the objective function
 }
 
 /**
