@@ -1,11 +1,11 @@
 CC      := gcc
-CFLAGS  := -std=c11 -Wall -Wextra -Wpedantic -O2 -I./src
+CFLAGS  := -std=c11 -Wall -Wextra -Wpedantic -O2 -I./simplexPackage
 LDFLAGS :=
 
 TARGET  := simplex
 BUILD   := build
 
-SRCS := main.c src/simplex.c
+SRCS := main.c simplexPackage/simplex.c
 OBJS := $(SRCS:%.c=$(BUILD)/%.o)
 
 .PHONY: all clean run
