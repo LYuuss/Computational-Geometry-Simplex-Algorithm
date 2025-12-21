@@ -41,7 +41,7 @@ Requirements: `gcc` + `make`
 
 ## 4) Run
 
-In order to execute, place yourself in the src/'s parent repertory and run first the command :
+In order to execute, place yourself in the src/'s parent directory and run first the command :
     make
 Then the command :
     ./simplex <path_to_file>
