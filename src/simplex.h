@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-
+#include <stdbool.h>
 
 typedef struct simplexTableau{
     int rows;
@@ -19,7 +19,7 @@ typedef struct solution{
 }sol;
 
 // applies phaseI and alloc the first simplex tableau for var "tableau"
-void phaseI(File*);
+simplexTableau phaseI(const char*);
 
 // execute the algorithm on "tableau" got with phaseI
 sol* simplex();  
@@ -31,12 +31,19 @@ int choseCol(simplexTableau *);
 int getBasicVarIndex(simplexTableau*, int);
 
 // after determining the column, determines the row 
-int choseRow(simplexTableau *, int);
+int choseRow(simplexTableau *, int, int);
 
 // performs gaussian elimination
 void pivot(simplexTableau*, int);
 
 // extracts the solution given by the tableau
-void extractSolution(simplexTableau*, double*);
+double* extractSolution(simplexTableau*, double*);
+
+// free properly simplexTableau
+void freeTableau(simplexTableau*);
+
+//free properly solution structure
+void freeSolution(sol*);
+
 
 #endif

@@ -1,14 +1,272 @@
 #include "simplex.h"
+#include <ctype.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <float.h>
 #include <math.h>
 
-
-simplexTableau* phaseI(File* f){
-
-    //read all line of f where one line should be equal to a point "(4,5,7)\n(3,2,2)"
-    //add artificial variables for each line
-    //eventually a row for the objective function
+static char* trim(char* s) {
+    while (*s && isspace((unsigned char)*s)) s++;
+    if (*s == '\0') return s;
+    char* end = s + strlen(s) - 1;
+    while (end > s && isspace((unsigned char)*end)) end--;
+    end[1] = '\0';
+    return s;
 }
+
+/* Parses a line like "(-2,3,2)" or "-2 3 2" into a dynamic array.
+   Returns number of parsed values in *out_len and the allocated array in *out.
+   Caller must free(*out). */
+static bool parse_vector_line(const char* line, double** out, int* out_len) {
+    *out = NULL;
+    *out_len = 0;
+
+    // Copy to a mutable buffer
+    char* buf = strdup(line);
+    if (!buf) return false;
+
+    char* p = buf;
+
+    // Optional parentheses
+    while (*p && isspace((unsigned char)*p)) p++;
+    if (*p == '(') p++;
+
+    int cap = 8;
+    double* arr = malloc((size_t)cap * sizeof(double));
+    if (!arr) { free(buf); return false; }
+
+    while (*p) {
+        // Skip separators
+        while (*p && (isspace((unsigned char)*p) || *p == ',')) p++;
+        if (*p == ')' || *p == '\0') break;
+
+        errno = 0;
+        char* endptr = NULL;
+        double v = strtod(p, &endptr);
+        if (endptr == p || errno == ERANGE) {
+            free(arr);
+            free(buf);
+            return false;
+        }
+
+        if (*out_len >= cap) {
+            cap *= 2;
+            double* tmp = realloc(arr, (size_t)cap * sizeof(double));
+            if (!tmp) { free(arr); free(buf); return false; }
+            arr = tmp;
+        }
+        arr[*out_len] = v;
+        (*out_len)++;
+
+        p = endptr;
+    }
+
+    free(buf);
+
+    if (*out_len == 0) {
+        free(arr);
+        return false;
+    }
+
+    *out = arr;
+    return true;
+}
+
+/* Allocates a rows x cols matrix in one contiguous block */
+static double** alloc_matrix(int rows, int cols) {
+    double** M = malloc((size_t)rows * sizeof(double*));
+    if (!M) return NULL;
+
+    double* data = calloc((size_t)rows * (size_t)cols, sizeof(double));
+    if (!data) { free(M); return NULL; }
+
+    for (int i = 0; i < rows; ++i)
+        M[i] = data + (size_t)i * (size_t)cols;
+
+    return M;
+}
+
+/**
+   Build the Phase I tableau from a column-oriented file.
+ 
+   File format:
+     - First n non-empty lines: each is a column vector of size m (e.g. "(-2,3,2)")
+     - Last non-empty line: RHS vector b of size m
+ 
+   Phase I adds:
+     - one extra constraint row: sum(x_j) = 1
+     - one artificial variable per constraint (m+1)
+     - one objective row for Phase I
+  
+   Returns a newly allocated tableau, or NULL on error.
+ */
+simplexTableau* phaseI(const char* path) {
+    FILE* f = fopen(path, "r");
+    if (!f) {
+        perror("phaseI fopen");
+        return NULL;
+    }
+
+    // Read non-empty lines
+    char* line = NULL;
+    size_t sz = 0;
+
+    int lines_cap = 8;
+    int lines_len = 0;
+    char** lines = malloc((size_t)lines_cap * sizeof(char*));
+    if (!lines) { fclose(f); return NULL; }
+
+    while (getline(&line, &sz, f) != -1) {
+        char* t = trim(line);
+        if (*t == '\0') continue; // ignore blank line(s)
+
+        if (lines_len >= lines_cap) {
+            lines_cap *= 2;
+            char** tmp = realloc(lines, (size_t)lines_cap * sizeof(char*));
+            if (!tmp) { fclose(f); free(line); return NULL; }
+            lines = tmp;
+        }
+        lines[lines_len++] = strdup(t);
+    }
+
+    fclose(f);
+    free(line);
+
+    if (lines_len < 2) {
+        // need at least 1 column and b
+        for (int i = 0; i < lines_len; ++i) free(lines[i]);
+        free(lines);
+        return NULL;
+    }
+
+    // Last line is b, previous lines are columns
+    int n = lines_len - 1;
+
+    double* first_col = NULL;
+    int m = 0;
+    if (!parse_vector_line(lines[0], &first_col, &m)) {
+        for (int i = 0; i < lines_len; ++i) free(lines[i]);
+        free(lines);
+        return NULL;
+    }
+    free(first_col);
+
+    // Parse all columns
+    double** cols = malloc((size_t)n * sizeof(double*));
+    if (!cols) {
+        for (int i = 0; i < lines_len; ++i) free(lines[i]);
+        free(lines);
+        return NULL;
+    }
+
+    for (int j = 0; j < n; ++j) {
+        int len = 0;
+        if (!parse_vector_line(lines[j], &cols[j], &len) || len != m) {
+            // cleanup
+            for (int k = 0; k < j; ++k) free(cols[k]);
+            free(cols);
+            for (int i = 0; i < lines_len; ++i) free(lines[i]);
+            free(lines);
+            return NULL;
+        }
+    }
+
+    // Parse b
+    double* b = NULL;
+    int b_len = 0;
+    if (!parse_vector_line(lines[lines_len - 1], &b, &b_len) || b_len != m) {
+        for (int j = 0; j < n; ++j) free(cols[j]);
+        free(cols);
+        for (int i = 0; i < lines_len; ++i) free(lines[i]);
+        free(lines);
+        return NULL;
+    }
+
+    // Done with input lines
+    for (int i = 0; i < lines_len; ++i) free(lines[i]);
+    free(lines);
+
+    // Build Phase I tableau
+    // constraints = m + 1 (extra sum row)
+    // rows = (m+1) + 1 objective = m + 2
+    // artificial = m + 1
+    // cols = n + (m+1) + 1 RHS = n + m + 2
+    int constraints = m + 1;
+    int rows = constraints + 1;
+    int artificial = constraints;
+    int cols_total = n + artificial + 1;
+
+    simplexTableau* st = malloc(sizeof(simplexTableau));
+    if (!st) {
+        for (int j = 0; j < n; ++j) free(cols[j]);
+        free(cols);
+        free(b);
+        return NULL;
+    }
+
+    st->rows = rows;
+    st->cols = cols_total;
+    st->artificial_vars = artificial;
+    st->tableau = alloc_matrix(rows, cols_total);
+    if (!st->tableau) {
+        free(st);
+        for (int j = 0; j < n; ++j) free(cols[j]);
+        free(cols);
+        free(b);
+        return NULL;
+    }
+
+    int lastRow = rows - 1;
+    int lastCol = cols_total - 1;
+    int artStart = n;
+
+    // Fill A block from columns (column-oriented input)
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < m; ++i) {
+            st->tableau[i][j] = cols[j][i];
+        }
+    }
+
+    // Sum constraint row (row index m): all ones on original vars
+    for (int j = 0; j < n; ++j) {
+        st->tableau[m][j] = 1.0;
+    }
+
+    // Artificial identity block for constraint rows 0..m
+    for (int i = 0; i < constraints; ++i) {
+        st->tableau[i][artStart + i] = 1.0;
+    }
+
+    // RHS b, extended by +1 for sum constraint row
+    for (int i = 0; i < m; ++i) st->tableau[i][lastCol] = b[i];
+    st->tableau[m][lastCol] = 1.0;
+
+    // Objective row for Phase I: maximize z = -sum(artificial)
+    // Encode as: z + sum(a_i) = 0  -> artificial coefficients = +1, RHS = 0
+    for (int k = 0; k < artificial; ++k) {
+        st->tableau[lastRow][artStart + k] = 1.0;
+    }
+    st->tableau[lastRow][lastCol] = 0.0;
+
+    // Canonicalize objective row since artificial vars are basic:
+    // objective_row -= each constraint row
+    for (int i = 0; i < constraints; ++i) {
+        for (int j = 0; j < cols_total; ++j) {
+            st->tableau[lastRow][j] -= st->tableau[i][j];
+        }
+    }
+
+    // cleanup temporary parsed columns / b
+    for (int j = 0; j < n; ++j) free(cols[j]);
+    free(cols);
+    free(b);
+
+    return st;
+}
+
 
 /**
     applies the simplex algorithm
@@ -20,10 +278,12 @@ sol* simplex(simplexTableau* st){
     s->exists = false;
     int lastRow = st->rows -1;
     int lastCol = st->cols -1;
+    double epsilon = 1e-6;
+
     while(true){
         int c = choseCol(st);
         if( c < 0) {
-            if( st->*( (tableau + lastRow) + lastCol ) == 0 ) {
+            if( st->tableau[lastRow][lastCol] < epsilon ) {
                 printf("At least a solution exists\n");
                 s->exists = true;
                 s->solu = extractSolution(st):
@@ -59,7 +319,7 @@ int choseCol(simplexTableau* st){
     int col = -1;
 
     for(int j = 0; j < st->cols - 1; ++j ){
-        value = *((st->tableau + last) + j);
+        value = st->tableau[last][j];
         if(value < min){
             col = j;
         }
@@ -75,11 +335,11 @@ int choseCol(simplexTableau* st){
 */ 
 int getBasicVarIndex(simplexTableau* st, int r) {
     for (int j = 0; j < st->cols - 1; j++) {
-        if( st-> *((tableau + r) + j) >= 0.99999 && st-> *((tableau + r) + j) <= 1.00001 ) {
+        if( st->tableau[r][j] >= 0.99999 && st->tableau[r][j] <= 1.00001 ) {
             
             bool isBasic = true;
             for(int k = 0; k < st->rows; k++) {
-                if( k != r && st-> *((tableau + k) + j) > 0.00001 || *((st->tableau + k) + j) < -0.00001 )  {
+                if( k != r && st->tableau[k][j] > 0.00001 || st->tableau[k][j] < -0.00001 )  {
                     isBasic = false;
                     break;
                 }
@@ -104,9 +364,9 @@ int choseRow(simplexTableau* st, int c){
     double epsilon = 1e-6;
 
     for(int i = 0; i < st->rows - 1; ++i){     
-        if( st-> *((tableau + i) + c) > epsilon){
+        if( st->tableau[i][c] > epsilon){
 
-            double l = st-> *((tableau + i) + last)/st-> *((tableau + i) + c);
+            double l = st->tableau[i][last] / st->tableau[i][c];
 
             if( cost - epsilon > l){
                 cost = l;
@@ -128,7 +388,7 @@ void pivot(simplexTableau* st, int row, int col) {
     double piv = st->tableau[row][col];
 
     for (int j = 0; j < st->cols; j++) {
-        st-> *((tableau + row) + j) /= val;
+        st->tableau[row][j] /= val;
     }
 
     for (int i = 0; i < st->rows; i++) {
@@ -136,7 +396,7 @@ void pivot(simplexTableau* st, int row, int col) {
             double factor = st->tableau[i][col];
 
             for (int j = 0; j < st->cols; j++) {
-                st-> *((tableau + i) + j) -= factor * st-> *((tableau +row) + j);
+                st->tableau[i][j] -= factor * st->tableau[row][j];
             }
         }
     }
@@ -155,7 +415,7 @@ double* extractSolution(simplexTableau* st){
         bool is_basic = false;
         int one_index = -1;
         for (int i = 0; i < st->rows - 1; ++i) {
-            double val = *((st->tableau + i) + j);
+            double val = st->tableau[i][j];
 
             if (fabs(val - 1.0) < epsilon) {
                 if (one_index != -1) {
@@ -172,7 +432,7 @@ double* extractSolution(simplexTableau* st){
 
         if (is_basic && one_index != -1) {
 
-            *(solution + j) = *((st->tableau + one_index) + last_col);
+            *(solution + j) =st->tableau[one_index][last_col];
         } else {
             *(solution + j) = 0.0;
         }
