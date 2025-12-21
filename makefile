@@ -15,7 +15,6 @@ all: $(TARGET)
 $(TARGET): $(OBJS)
 	$(CC) $(OBJS) -o $@ $(LDFLAGS)
 
-# Create build directories as needed, then compile
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -23,6 +22,5 @@ $(BUILD)/%.o: %.c
 clean:
 	rm -rf $(BUILD) $(TARGET)
 
-# Example: make run FILE=exemple.txt
 run: $(TARGET)
 	./$(TARGET) $(FILE)
