@@ -16,6 +16,7 @@ typedef struct simplexTableau{
 typedef struct solution{
     bool exists;
     double* solu; 
+    double z;
 }sol;
 
 // applies phaseI and alloc the first simplex tableau for var "tableau"

@@ -276,27 +276,28 @@ simplexTableau* phaseI(const char* path) {
 sol* simplex(simplexTableau* st){
     sol* s = malloc(sizeof(sol));
     s->exists = false;
-    int lastRow = st->rows -1;
-    int lastCol = st->cols -1;
+    s->solu = NULL;
+    int lastRow = st->rows - 1;
+    int lastCol = st->cols - 1;
     double epsilon = 1e-6;
 
     while(true){
         int c = choseCol(st);
         if( c < 0) {
-            if( st->tableau[lastRow][lastCol] < epsilon ) {
+            s->z = -st->tableau[lastRow][lastCol];
+            if( fabs(s->z) < epsilon ) {
             //  printf("At least a solution exists\n");
                 s->exists = true;
                 s->solu = extractSolution(st);
             }
-            else {
-            //    printf("No solutions\n");
-            }
+
             break;
         }
 
         int r = choseRow(st, c);
         if(r < 0) {
         //    printf("No solutions");
+            s->z = -st->tableau[lastRow][lastCol];
             break;
         }
 

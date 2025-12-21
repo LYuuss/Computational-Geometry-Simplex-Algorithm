@@ -31,8 +31,10 @@ int main(int argc, char* argv[]) {
             printf("%.10g ", s->solu[i]);
         }
         printf("\n");
+        printf("objective function z = %10.g\n", s->z );
     } else {
         printf("No solutions :(\n");
+        printf("objective function z = %10.g\n", s->z );
     }
 
     freeTableau(st);
