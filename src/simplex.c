@@ -284,19 +284,19 @@ sol* simplex(simplexTableau* st){
         int c = choseCol(st);
         if( c < 0) {
             if( st->tableau[lastRow][lastCol] < epsilon ) {
-                printf("At least a solution exists\n");
+            //  printf("At least a solution exists\n");
                 s->exists = true;
-                s->solu = extractSolution(st):
+                s->solu = extractSolution(st);
             }
             else {
-                printf("No solutions\n");
+            //    printf("No solutions\n");
             }
             break;
         }
 
         int r = choseRow(st, c);
         if(r < 0) {
-            printf("No solutions");
+        //    printf("No solutions");
             break;
         }
 
@@ -314,12 +314,12 @@ sol* simplex(simplexTableau* st){
     return -1 if no negative value
 */
 int choseCol(simplexTableau* st){
-    double min = O;
+    double min = 0.0;
     int last = st->rows -1;
     int col = -1;
 
     for(int j = 0; j < st->cols - 1; ++j ){
-        value = st->tableau[last][j];
+        double value = st->tableau[last][j];
         if(value < min){
             col = j;
         }
@@ -339,7 +339,7 @@ int getBasicVarIndex(simplexTableau* st, int r) {
             
             bool isBasic = true;
             for(int k = 0; k < st->rows; k++) {
-                if( k != r && st->tableau[k][j] > 0.00001 || st->tableau[k][j] < -0.00001 )  {
+                if( k != r && (st->tableau[k][j] > 0.00001 || st->tableau[k][j] < -0.00001) )  {
                     isBasic = false;
                     break;
                 }
@@ -357,7 +357,7 @@ int getBasicVarIndex(simplexTableau* st, int r) {
     the reduced cost is given by tableau[i][col-1]/tableau[i][c]
 */
 int choseRow(simplexTableau* st, int c){
-    int cost = DBL_MAX;
+    double cost = DBL_MAX;
     int last = st->cols -1; // excluding right-side of the tableau
     int r = -2;
 
@@ -372,7 +372,7 @@ int choseRow(simplexTableau* st, int c){
                 cost = l;
                 r = i;
             }
-            else if ( fabs(cost, l) < epsilon){
+            else if ( fabs(cost - l) < epsilon){
                 int index_best = getBasicVarIndex(st, r);
                 int index_current = getBasicVarIndex(st, i);
                 r = (index_best > index_current) ? i : r;
@@ -388,7 +388,7 @@ void pivot(simplexTableau* st, int row, int col) {
     double piv = st->tableau[row][col];
 
     for (int j = 0; j < st->cols; j++) {
-        st->tableau[row][j] /= val;
+        st->tableau[row][j] /= piv;
     }
 
     for (int i = 0; i < st->rows; i++) {
@@ -412,7 +412,7 @@ double* extractSolution(simplexTableau* st){
     double epsilon = 1e-6;
 
     for (int j = 0; j < num_vars; ++j){
-        bool is_basic = false;
+        bool is_basic = true;
         int one_index = -1;
         for (int i = 0; i < st->rows - 1; ++i) {
             double val = st->tableau[i][j];
@@ -432,10 +432,40 @@ double* extractSolution(simplexTableau* st){
 
         if (is_basic && one_index != -1) {
 
-            *(solution + j) =st->tableau[one_index][last_col];
+            *(solu + j) =st->tableau[one_index][last_col];
         } else {
-            *(solution + j) = 0.0;
+            *(solu + j) = 0.0;
         }
     }
+
+    return solu;
+}
+
+/*
+    Free simplex tableau
+*/
+void freeTableau(simplexTableau *st) {
+    if (!st) return;
+
+    if (st->tableau) {
+        // If allocated as contiguous block (rows pointers into one data block)
+        // free the data block first, then the row pointer array.
+        if (st->rows > 0 && st->tableau[0]) {
+            free(st->tableau[0]);
+        }
+        free(st->tableau);
+    }
+
+    free(st);
+}
+
+/*
+    free solution (if any)
+*/
+void freeSolution(sol *s) {
+    if (!s) return;
+
+    free(s->solu);
+    free(s);
 }
 

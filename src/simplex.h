@@ -19,10 +19,10 @@ typedef struct solution{
 }sol;
 
 // applies phaseI and alloc the first simplex tableau for var "tableau"
-simplexTableau phaseI(const char*);
+simplexTableau* phaseI(const char*);
 
 // execute the algorithm on "tableau" got with phaseI
-sol* simplex();  
+sol* simplex(simplexTableau*);  
 
 // determines the column of the pivot
 int choseCol(simplexTableau *);
@@ -31,13 +31,13 @@ int choseCol(simplexTableau *);
 int getBasicVarIndex(simplexTableau*, int);
 
 // after determining the column, determines the row 
-int choseRow(simplexTableau *, int, int);
+int choseRow(simplexTableau *, int);
 
 // performs gaussian elimination
-void pivot(simplexTableau*, int);
+void pivot(simplexTableau*, int, int);
 
 // extracts the solution given by the tableau
-double* extractSolution(simplexTableau*, double*);
+double* extractSolution(simplexTableau*);
 
 // free properly simplexTableau
 void freeTableau(simplexTableau*);
